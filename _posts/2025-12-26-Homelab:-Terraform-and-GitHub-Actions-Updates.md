@@ -1,6 +1,7 @@
 --- 
 layout: post 
-title: Homelab: Terraform and GitHub Actions Updates
+title: "Homelab: Terraform and GitHub Actions Updates"
+permalink: /posts/2025-12-26-Homelab-Terraform-and-GitHub-Actions-Updates/
 date: 2025-12-26T21:27:37.072-05:00
 tags: [homelab, ci-cd, terraform, github-actions, automation, infrastructure]
 categories: [Homelab]

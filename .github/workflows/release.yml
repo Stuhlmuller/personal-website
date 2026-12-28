@@ -11,6 +11,7 @@ on:
 
 jobs:
   release:
+    if: github.event_name != 'push' || github.actor != 'n8n-rstuhlmuller[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: write # for creating releases
