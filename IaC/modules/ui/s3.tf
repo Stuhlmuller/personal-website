@@ -19,7 +19,7 @@ resource "aws_s3_object" "my_website" {
   bucket       = aws_s3_bucket.my_website.bucket
   key          = "my_website/${each.value}"
   source       = "../my_website//${each.value}"
-  content_type = lookup(local.mime_types, regex("\\.[^.]+$", each.value), null)
+  content_type = lookup(local.mime_types, try(regex("\\.[^.]+$", each.value), ""), null)
   etag         = filemd5("../my_website/${each.value}")
 }
 
