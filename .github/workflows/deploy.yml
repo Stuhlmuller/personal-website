@@ -3,20 +3,21 @@ on:
   push:
     branches:
       - "main"
-    paths:
-      - "**.md"
-      - "_config.yml"
-
-  # Allows you to run this workflow manually from the Actions tab
+    paths-ignore:
+      - "IaC/**"
+      - "docs/**"
+      - "tools/**"
+      - ".github/**"
+  schedule:
+    - cron: "37 7 * * *"
   workflow_dispatch:
-
-# Allow one concurrent deployment
-concurrency:
-  group: "deployment"
-  cancel-in-progress: true
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || github.actor != 'n8n-rstuhlmuller[bot]')
+    concurrency:
+      group: deployment
+      cancel-in-progress: false
     permissions:
       id-token: write  # This is required for requesting the JWT to access AWS
       contents: read
@@ -28,16 +29,11 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           fetch-depth: 0
-          # submodules: true
-          # If using the 'assets' git submodule from Chirpy Starter, uncomment above
-          # (See: https://github.com/cotes2020/chirpy-starter/tree/main/assets)
+          # A queued deployment must include pushes that arrived while waiting.
+          ref: main
 
-      - name: Configure AWS
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          aws-region: us-west-2
-          role-to-assume: arn:aws:iam::716182248480:role/Github-Actions-IDP
-          role-session-name: github-actions-deployment
+      - name: Test incremental deployment
+        run: python3 -B -m unittest discover -s tools -p test_deploy.py
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
@@ -46,17 +42,30 @@ jobs:
           bundler-cache: true
 
       - name: Build site
-        run: bundle exec jekyll b -d "_site"
+        run: |
+          # Jekyll Sitemap uses checkout mtimes for static documents.
+          for file in assets/lib/*.pdf; do
+            touch -d "$(git log -1 --format=%cI -- "$file")" "$file"
+          done
+          bundle exec jekyll b -d "_site"
         env:
           JEKYLL_ENV: "production"
 
       - name: Test site
         run: |
           bundle exec htmlproofer _site \
-            \-\-disable-external \
-            \-\-ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/"
+            --disable-external \
+            --ignore-urls "/^http:\/\/127.0.0.1/,/^http:\/\/0.0.0.0/,/^http:\/\/localhost/"
 
-      - name: Deploy to AWS Cloudfront
-        run: |
-          aws s3 sync _site s3://${{ vars.AWS_BUCKET_NAME }}/my-website --delete --quiet --only-show-errors --exclude 'IaC/*'
-          aws cloudfront create-invalidation --distribution-id ${{ vars.AWS_DISTRIBUTION_ID }} --paths "/*"
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::716182248480:role/Github-Actions-IDP
+          role-session-name: github-actions-deployment
+
+      - name: Sync website and refresh CloudFront
+        env:
+          BUCKET: ${{ vars.AWS_BUCKET_NAME }}
+          DISTRIBUTION: ${{ vars.AWS_DISTRIBUTION_ID }}
+        run: python3 tools/deploy.py
